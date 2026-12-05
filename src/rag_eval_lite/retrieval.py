@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from rag_eval_lite.dataset import DatasetError, Record
-from rag_eval_lite.metrics import METRICS
+from rag_eval_lite.metrics import METRICS, check_k
 
 DEFAULT_KS = (1, 3, 5, 10)
 
@@ -56,13 +56,12 @@ class RetrievalReport:
 
 
 def _normalise_ks(ks: Iterable[int]) -> tuple[int, ...]:
-    out = sorted(set(ks))
-    if not out:
+    values = list(ks)
+    for k in values:
+        check_k(k)
+    if not values:
         raise ValueError("at least one k is required")
-    for k in out:
-        if isinstance(k, bool) or not isinstance(k, int) or k < 1:
-            raise ValueError(f"k must be a positive integer, got {k!r}")
-    return tuple(out)
+    return tuple(sorted(set(values)))
 
 
 def evaluate_retrieval(
@@ -77,9 +76,13 @@ def evaluate_retrieval(
     for missing fields and :class:`ValueError` if nothing can be scored.
     """
     k_values = _normalise_ks(ks)
-    names = tuple(metrics) if metrics is not None else tuple(METRICS)
+    if isinstance(metrics, str):
+        metrics = [metrics]
+    names = tuple(dict.fromkeys(metrics)) if metrics is not None else tuple(METRICS)
+    if not names:
+        raise ValueError("at least one metric is required")
     unknown = [name for name in names if name not in METRICS]
-    if unknown or not names:
+    if unknown:
         raise ValueError(f"unknown metrics {unknown}; choose from {', '.join(METRICS)}")
 
     queries: list[QueryScores] = []

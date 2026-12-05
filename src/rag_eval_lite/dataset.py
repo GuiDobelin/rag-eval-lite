@@ -50,18 +50,33 @@ def _str(value: Any, name: str) -> str:
     return value
 
 
-def _str_list(value: Any, name: str, *, allow_empty_items: bool = True) -> tuple[str, ...]:
+def _id(value: Any, name: str) -> str:
+    # Integer ids are common in exported datasets; keep them, but as strings so that they
+    # match the keys of a graded ``relevant`` object (JSON keys are always strings).
+    if isinstance(value, int) and not isinstance(value, bool):
+        value = str(value)
+    if not isinstance(value, str):
+        raise DatasetError(f"{name!r} must be a string or an integer, got {type(value).__name__}")
+    if not value:
+        raise DatasetError(f"{name!r} must not be empty")
+    return value
+
+
+def _str_list(value: Any, name: str) -> tuple[str, ...]:
     if not isinstance(value, list):
         raise DatasetError(f"{name!r} must be a list of strings, got {type(value).__name__}")
-    items = tuple(_str(item, f"{name}[{i}]") for i, item in enumerate(value))
-    if not allow_empty_items and any(not item for item in items):
-        raise DatasetError(f"{name!r} contains an empty id")
-    return items
+    return tuple(_str(item, f"{name}[{i}]") for i, item in enumerate(value))
+
+
+def _id_list(value: Any, name: str) -> tuple[str, ...]:
+    if not isinstance(value, list):
+        raise DatasetError(f"{name!r} must be a list of ids, got {type(value).__name__}")
+    return tuple(_id(item, f"{name}[{i}]") for i, item in enumerate(value))
 
 
 def _relevant(value: Any) -> Mapping[str, float]:
     if isinstance(value, list):
-        ids = _str_list(value, "relevant", allow_empty_items=False)
+        ids = _id_list(value, "relevant")
         return MappingProxyType(dict.fromkeys(ids, 1.0))
     if isinstance(value, dict):
         gains: dict[str, float] = {}
@@ -71,9 +86,13 @@ def _relevant(value: Any) -> Mapping[str, float]:
             # bool is an int subclass; true/false here is almost certainly a mistake.
             if isinstance(gain, bool) or not isinstance(gain, int | float):
                 raise DatasetError(f"gain for {key!r} in 'relevant' must be a number")
+            try:
+                gain = float(gain)
+            except OverflowError:  # an integer literal too large for a float
+                gain = math.inf
             if not math.isfinite(gain) or gain < 0:
                 raise DatasetError(f"gain for {key!r} in 'relevant' must be finite and >= 0")
-            gains[key] = float(gain)
+            gains[key] = gain
         return MappingProxyType(gains)
     raise DatasetError(
         f"'relevant' must be a list of ids or an object of id -> gain, got {type(value).__name__}"
@@ -86,22 +105,16 @@ def parse_record(obj: Any, *, line: int | None = None) -> Record:
         raise DatasetError(f"expected a JSON object, got {type(obj).__name__}")
     if "question" not in obj:
         raise DatasetError("missing required field 'question'")
-    raw_id = obj.get("id", str(line) if line is not None else None)
+    raw_id = obj.get("id")
     if raw_id is None:
-        raise DatasetError("missing field 'id'")
-    # Integer ids are common in exported datasets; keep them, but as strings.
-    if isinstance(raw_id, int) and not isinstance(raw_id, bool):
-        raw_id = str(raw_id)
-    record_id = _str(raw_id, "id")
-    if not record_id:
-        raise DatasetError("'id' must not be empty")
+        if line is None:
+            raise DatasetError("missing field 'id'")
+        raw_id = str(line)
     return Record(
-        id=record_id,
+        id=_id(raw_id, "id"),
         question=_str(obj["question"], "question"),
         retrieved=(
-            _str_list(obj["retrieved"], "retrieved", allow_empty_items=False)
-            if obj.get("retrieved") is not None
-            else None
+            _id_list(obj["retrieved"], "retrieved") if obj.get("retrieved") is not None else None
         ),
         relevant=_relevant(obj["relevant"]) if obj.get("relevant") is not None else None,
         answer=_str(obj["answer"], "answer") if obj.get("answer") is not None else None,
@@ -142,5 +155,8 @@ def load_jsonl(path: str | Path) -> list[Record]:
     """Read a JSONL file. Only ``\\n`` separates records (JSON strings may hold U+2028)."""
     path = Path(path)
     with path.open(encoding="utf-8-sig", newline="") as handle:
-        # Iterating a text file splits on newlines only, unlike str.splitlines().
-        return parse_lines(handle, source=str(path))
+        try:
+            # Iterating a text file splits on newlines only, unlike str.splitlines().
+            return parse_lines(handle, source=str(path))
+        except UnicodeDecodeError as exc:
+            raise DatasetError(f"{path}: not valid UTF-8 (byte {exc.start} of a chunk)") from None
