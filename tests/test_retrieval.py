@@ -51,6 +51,15 @@ def test_metric_selection_and_validation():
         evaluate_retrieval([rec("q", ["a"], ["a"])], ks=[])
     with pytest.raises(ValueError, match="positive integer"):
         evaluate_retrieval([rec("q", ["a"], ["a"])], ks=[0])
+    with pytest.raises(ValueError, match="positive integer"):
+        evaluate_retrieval([rec("q", ["a"], ["a"])], ks=["5", 1])
+    with pytest.raises(ValueError, match="at least one metric"):
+        evaluate_retrieval([rec("q", ["a"], ["a"])], metrics=[])
+
+
+def test_single_metric_name_as_string():
+    report = evaluate_retrieval([rec("q", ["a"], ["a"])], ks=[1], metrics="recall")
+    assert report.metrics == ("recall",)
 
 
 def test_to_dict_is_json_serialisable():

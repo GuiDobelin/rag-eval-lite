@@ -39,6 +39,20 @@ def test_relevant_is_read_only():
 def test_id_defaults_to_line_and_int_ids_become_strings():
     assert parse_record({"question": "?"}, line=7).id == "7"
     assert parse_record({"id": 3, "question": "?"}).id == "3"
+    # An explicit null behaves like a missing id, as for every other optional field.
+    assert parse_record({"id": None, "question": "?"}, line=2).id == "2"
+
+
+def test_integer_doc_ids_match_graded_keys():
+    rec = parse_record({"id": "q", "question": "?", "retrieved": [12, 7], "relevant": {"7": 2}})
+    assert rec.retrieved == ("12", "7")
+    rec = parse_record({"id": "q", "question": "?", "relevant": [7]})
+    assert dict(rec.relevant) == {"7": 1.0}
+
+
+def test_huge_integer_gain_is_a_dataset_error():
+    with pytest.raises(DatasetError, match="finite"):
+        parse_lines(['{"id": "q", "question": "?", "relevant": {"a": 1%s}}' % ("0" * 400)])
 
 
 @pytest.mark.parametrize(
@@ -47,12 +61,14 @@ def test_id_defaults_to_line_and_int_ids_become_strings():
         ([], "JSON object"),
         ({"id": "q"}, "question"),
         ({"question": "?"}, "'id'"),
-        ({"id": "", "question": "?"}, "empty"),
+        ({"id": "", "question": "?"}, "'id' must not be empty"),
         ({"id": True, "question": "?"}, "'id' must be a string"),
         ({"id": "q", "question": 1}, "'question' must be a string"),
-        ({"id": "q", "question": "?", "retrieved": "a"}, "list of strings"),
-        ({"id": "q", "question": "?", "retrieved": ["a", 2]}, "retrieved[1]"),
-        ({"id": "q", "question": "?", "retrieved": [""]}, "empty id"),
+        ({"id": "q", "question": "?", "retrieved": "a"}, "list of ids"),
+        ({"id": "q", "question": "?", "retrieved": ["a", 2.5]}, "'retrieved[1]' must be a string"),
+        ({"id": "q", "question": "?", "retrieved": ["a", False]}, "'retrieved[1]' must be"),
+        ({"id": "q", "question": "?", "retrieved": [""]}, "'retrieved[0]' must not be empty"),
+        ({"id": "q", "question": "?", "relevant": [""]}, "'relevant[0]' must not be empty"),
         ({"id": "q", "question": "?", "relevant": "a"}, "list of ids or an object"),
         ({"id": "q", "question": "?", "relevant": {"a": True}}, "must be a number"),
         ({"id": "q", "question": "?", "relevant": {"a": -1}}, ">= 0"),
@@ -98,6 +114,13 @@ def test_load_jsonl_keeps_line_separators_inside_strings(tmp_path):
     assert [r.id for r in records] == ["q1", "q2"]
     assert records[0].question == "a\u2028b\u0085c"
     assert records[1].line == 2
+
+
+def test_load_jsonl_rejects_non_utf8(tmp_path):
+    path = tmp_path / "run.jsonl"
+    path.write_bytes('{"id": "q1", "question": "caf\u00e9"}\n'.encode("latin-1"))
+    with pytest.raises(DatasetError, match="not valid UTF-8"):
+        load_jsonl(path)
 
 
 def test_load_jsonl_accepts_bom_and_crlf(tmp_path):

@@ -23,13 +23,14 @@ __all__ = [
 ]
 
 
-def _check_k(k: int) -> None:
+def check_k(k: int) -> None:
+    """Raise ValueError unless ``k`` is a positive integer (bool excluded)."""
     if isinstance(k, bool) or not isinstance(k, int) or k < 1:
         raise ValueError(f"k must be a positive integer, got {k!r}")
 
 
 def _top_k(retrieved: Sequence[str], k: int) -> list[str]:
-    _check_k(k)
+    check_k(k)
     seen: set[str] = set()
     top: list[str] = []
     for doc_id in retrieved:
