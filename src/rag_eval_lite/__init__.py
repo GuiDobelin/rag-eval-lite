@@ -1,3 +1,33 @@
-"""Score RAG pipelines from the command line: recall@k, MRR, nDCG and LLM-judged faithfulness"""
+"""Score RAG pipelines: recall@k, MRR, nDCG and LLM-judged faithfulness."""
+
+from rag_eval_lite.dataset import DatasetError, Record, load_jsonl, parse_lines, parse_record
+from rag_eval_lite.metrics import (
+    METRICS,
+    average_precision,
+    hit_rate,
+    ndcg,
+    precision,
+    recall,
+    reciprocal_rank,
+)
+from rag_eval_lite.retrieval import QueryScores, RetrievalReport, evaluate_retrieval
 
 __version__ = "0.1.0"
+
+__all__ = [
+    "METRICS",
+    "DatasetError",
+    "QueryScores",
+    "Record",
+    "RetrievalReport",
+    "average_precision",
+    "evaluate_retrieval",
+    "hit_rate",
+    "load_jsonl",
+    "ndcg",
+    "parse_lines",
+    "parse_record",
+    "precision",
+    "recall",
+    "reciprocal_rank",
+]
