@@ -1,0 +1,42 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "rag-eval-lite"
+version = "0.1.0"
+description = "Score RAG pipelines from the command line: recall@k, MRR, nDCG and LLM-judged faithfulness"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+authors = [{ name = "GuiDobelin" }]
+keywords = []
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+]
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[project.scripts]
+rag-eval-lite = "rag_eval_lite.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/GuiDobelin/rag-eval-lite"
+Issues = "https://github.com/GuiDobelin/rag-eval-lite/issues"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/rag_eval_lite"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
