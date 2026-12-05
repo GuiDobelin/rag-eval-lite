@@ -3,7 +3,13 @@ import re
 
 import pytest
 
-from rag_eval_lite.dataset import DatasetError, load_jsonl, parse_lines, parse_record
+from rag_eval_lite.dataset import (
+    DatasetError,
+    load_jsonl,
+    parse_lines,
+    parse_record,
+    require_fields,
+)
 
 
 def test_parse_full_record():
@@ -129,3 +135,11 @@ def test_load_jsonl_accepts_bom_and_crlf(tmp_path):
         b'\xef\xbb\xbf{"id": "q1", "question": "?"}\r\n{"id": "q2", "question": "?"}\r\n'
     )
     assert [r.id for r in load_jsonl(path)] == ["q1", "q2"]
+
+
+def test_require_fields():
+    good = parse_record({"id": "a", "question": "?", "answer": "x"})
+    bad = parse_record({"id": "b", "question": "?"}, line=3)
+    assert require_fields(iter([good]), "answer") == [good]
+    with pytest.raises(DatasetError, match=r"line 3 \(id 'b'\): missing field 'answer'"):
+        require_fields([good, bad], "answer")

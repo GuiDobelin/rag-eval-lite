@@ -4,7 +4,7 @@ import pytest
 
 from rag_eval_lite import __version__
 from rag_eval_lite.cli import main
-from rag_eval_lite.faithfulness import Claim, JudgeError
+from rag_eval_lite.faithfulness import Claim, JudgeConfigError, JudgeError
 
 
 def write(tmp_path, rows, name="run.jsonl"):
@@ -185,3 +185,29 @@ def test_faithfulness_judge_setup_error(tmp_path, capsys):
 
     assert main(["faithfulness", write(tmp_path, ROWS)], judge_factory=factory) == 2
     assert "rag-eval-lite[anthropic]" in capsys.readouterr().err
+
+
+def test_faithfulness_config_error_stops_with_one_line(tmp_path, capsys):
+    class BadKey(FakeJudge):
+        def judge(self, question, answer, contexts):
+            raise JudgeConfigError("AuthenticationError: invalid x-api-key")
+
+    assert main(["faithfulness", write(tmp_path, ROWS)], judge_factory=BadKey) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == (
+        "rag-eval-lite: error: judge failed, stopping: AuthenticationError: invalid x-api-key\n"
+    )
+
+
+def test_faithfulness_escapes_control_characters(tmp_path, capsys):
+    class Noisy(FakeJudge):
+        def judge(self, question, answer, contexts):
+            return [Claim("\x1b[2Jcleared\nsecond line", False)]
+
+    rows = [{"id": "q\x1b", "question": "?", "answer": "a", "contexts": []}]
+    assert main(["faithfulness", write(tmp_path, rows)], judge_factory=Noisy) == 0
+    out = capsys.readouterr().out
+    assert "\x1b" not in out
+    assert "q\\x1b: 0.000 (0/1 claims)" in out
+    assert "  unsupported: \\x1b[2Jcleared\\nsecond line" in out
