@@ -7,6 +7,7 @@ from rag_eval_lite.faithfulness import (
     FaithfulnessReport,
     FaithfulnessResult,
     Judge,
+    JudgeConfigError,
     JudgeError,
     evaluate_faithfulness,
 )
@@ -31,6 +32,7 @@ __all__ = [
     "FaithfulnessReport",
     "FaithfulnessResult",
     "Judge",
+    "JudgeConfigError",
     "JudgeError",
     "QueryScores",
     "Record",

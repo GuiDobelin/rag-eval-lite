@@ -13,13 +13,14 @@ from collections.abc import Callable
 from typing import Any
 
 from rag_eval_lite import __version__
-from rag_eval_lite.dataset import DatasetError, Record, load_jsonl, parse_lines
+from rag_eval_lite.dataset import DatasetError, Record, load_jsonl, parse_lines, require_fields
 from rag_eval_lite.faithfulness import (
     DEFAULT_EFFORT,
     DEFAULT_MODEL,
     AnthropicJudge,
     FaithfulnessReport,
     Judge,
+    JudgeConfigError,
     evaluate_faithfulness,
 )
 from rag_eval_lite.metrics import METRICS
@@ -185,7 +186,7 @@ def run_retrieval(args: argparse.Namespace) -> int:
     ks = sorted(set(args.k) | {k for _, k, _ in args.min})
     try:
         report = evaluate_retrieval(records, ks=ks, metrics=args.metrics)
-    except DatasetError:
+    except DatasetError:  # a ValueError subclass, reported as is by main()
         raise
     except ValueError as exc:  # e.g. no query has a relevant id
         raise CliError(str(exc)) from None
@@ -202,18 +203,28 @@ def run_retrieval(args: argparse.Namespace) -> int:
     return 1 if failed else 0
 
 
+def _safe(text: str) -> str:
+    """Escape control characters (ANSI sequences, newlines) in model or input text, so it
+    cannot drive the terminal and each item stays on one line."""
+    return "".join(
+        ch if ch.isprintable() or ch == " " else ch.encode("unicode_escape").decode("ascii")
+        for ch in text
+    )
+
+
 def _print_faithfulness(report: FaithfulnessReport) -> None:
     for result in report.results:
+        rid = _safe(result.id)
         if result.error is not None:
-            print(f"{result.id}: error: {result.error}")
+            print(f"{rid}: error: {_safe(result.error)}")
         elif result.score is None:
-            print(f"{result.id}: no factual claims")
+            print(f"{rid}: no factual claims")
         else:
             supported = sum(c.supported for c in result.claims)
-            print(f"{result.id}: {result.score:.3f} ({supported}/{len(result.claims)} claims)")
+            print(f"{rid}: {result.score:.3f} ({supported}/{len(result.claims)} claims)")
             for claim in result.claims:
                 if not claim.supported:
-                    print(f"  unsupported: {claim.text}")
+                    print(f"  unsupported: {_safe(claim.text)}")
     mean = "n/a" if report.mean is None else f"{report.mean:.3f}"
     extras = []
     if report.no_claims:
@@ -231,15 +242,15 @@ def run_faithfulness(args: argparse.Namespace, judge_factory: Callable[..., Judg
     if not records:
         raise CliError("no records to grade")
     # Validate the input before building the client, so a bad file needs no API key.
-    for record in records:
-        for name in ("answer", "contexts"):
-            if getattr(record, name) is None:
-                raise DatasetError(f"{record.where()}: missing field {name!r}")
+    require_fields(records, "answer", "contexts")
     try:
         judge = judge_factory(model=args.model, effort=args.effort)
     except Exception as exc:  # missing SDK or credentials
         raise CliError(str(exc)) from None
-    report = evaluate_faithfulness(records, judge, workers=args.workers)
+    try:
+        report = evaluate_faithfulness(records, judge, workers=args.workers)
+    except JudgeConfigError as exc:
+        raise CliError(f"judge failed, stopping: {exc}") from None
     if args.json:
         _print_json(report.to_dict())
     else:

@@ -111,7 +111,8 @@ faithfulness 0.833 over 3 answers (1 without claims)
 
 Answers without any factual claim ("I could not find this") are not scored. If the judge
 fails on an answer (API error, refusal), the others are still graded, the failure is listed,
-and the exit code is 2 so a CI job can't pass on partial results.
+and the exit code is 2 so a CI job can't pass on partial results. An invalid API key or an
+unknown `--model` stops the run at the first call instead of failing once per record.
 
 The judge sees the question, the contexts and the answer inside separate tags and is told to
 judge against the contexts only, so a claim that is true but not in the documents counts as

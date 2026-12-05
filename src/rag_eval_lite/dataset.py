@@ -125,6 +125,17 @@ def parse_record(obj: Any, *, line: int | None = None) -> Record:
     )
 
 
+def require_fields(records: Iterable[Record], *names: str) -> list[Record]:
+    """Return the records as a list, or raise :class:`DatasetError` naming the first record
+    that lacks one of ``names``."""
+    items = list(records)
+    for record in items:
+        for name in names:
+            if getattr(record, name) is None:
+                raise DatasetError(f"{record.where()}: missing field {name!r}")
+    return items
+
+
 def parse_lines(lines: Iterable[str], *, source: str = "<input>") -> list[Record]:
     """Parse JSONL text. Blank lines are skipped; ids must be unique."""
     records: list[Record] = []

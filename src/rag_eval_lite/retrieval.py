@@ -6,7 +6,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from rag_eval_lite.dataset import DatasetError, Record
+from rag_eval_lite.dataset import Record, require_fields
 from rag_eval_lite.metrics import METRICS, check_k
 
 DEFAULT_KS = (1, 3, 5, 10)
@@ -87,10 +87,7 @@ def evaluate_retrieval(
 
     queries: list[QueryScores] = []
     skipped: list[str] = []
-    for record in records:
-        for name in ("retrieved", "relevant"):
-            if getattr(record, name) is None:
-                raise DatasetError(f"{record.where()}: missing field {name!r}")
+    for record in require_fields(records, "retrieved", "relevant"):
         assert record.retrieved is not None and record.relevant is not None
         if not any(gain > 0 for gain in record.relevant.values()):
             skipped.append(record.id)
