@@ -1,6 +1,15 @@
 """Score RAG pipelines: recall@k, MRR, nDCG and LLM-judged faithfulness."""
 
 from rag_eval_lite.dataset import DatasetError, Record, load_jsonl, parse_lines, parse_record
+from rag_eval_lite.faithfulness import (
+    AnthropicJudge,
+    Claim,
+    FaithfulnessReport,
+    FaithfulnessResult,
+    Judge,
+    JudgeError,
+    evaluate_faithfulness,
+)
 from rag_eval_lite.metrics import (
     METRICS,
     average_precision,
@@ -16,11 +25,18 @@ __version__ = "0.1.0"
 
 __all__ = [
     "METRICS",
+    "AnthropicJudge",
+    "Claim",
     "DatasetError",
+    "FaithfulnessReport",
+    "FaithfulnessResult",
+    "Judge",
+    "JudgeError",
     "QueryScores",
     "Record",
     "RetrievalReport",
     "average_precision",
+    "evaluate_faithfulness",
     "evaluate_retrieval",
     "hit_rate",
     "load_jsonl",
